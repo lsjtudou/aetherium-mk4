@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AETHERIUM // MK-IV — GPU 实时光线步进奇点观测台</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Fullscreen WebGL2 Multi-Pass Raymarching Viewport -->
+  <canvas id="gl-canvas" aria-label="Interactive GPU Raymarching Viewport"></canvas>
+
+  <!-- Subtle Observatory Reticle Framing -->
+  <div class="viewport-reticle" aria-hidden="true">
+    <div class="reticle-corner tl"></div>
+    <div class="reticle-corner tr"></div>
+    <div class="reticle-corner bl"></div>
+    <div class="reticle-corner br"></div>
+  </div>
+
+  <!-- Top Telemetry Header -->
+  <header class="top-bar">
+    <div class="brand-cluster">
+      <span class="pilot-dot" id="top-pilot-dot"></span>
+      <span class="brand-title">AETHERIUM // MK-IV</span>
+      <span class="brand-sep"></span>
+      <div class="specimen-readout">
+        <span class="specimen-code" id="specimen-code">01 · KERR SINGULARITY</span>
+        <span class="specimen-cn" id="specimen-cn">相对论黑洞</span>
+      </div>
+    </div>
+
+    <div class="telemetry-cluster">
+      <div class="telemetry-item">
+        <span>FPS</span>
+        <strong id="stat-fps">60</strong>
+      </div>
+      <div class="telemetry-item">
+        <span>RES</span>
+        <strong id="stat-res">0×0</strong>
+      </div>
+      <span class="telemetry-tag" id="stat-pipeline">HDR16F</span>
+      <button class="top-btn is-active" id="btn-quality" title="切换渲染精度 / Toggle Hi-Res Mode">HI-RES</button>
+      <button class="top-btn" id="btn-reset" title="重置相机视角 [R]">RESET</button>
+      <button class="top-btn" id="btn-hud" title="影院纯享模式 [H]">HUD</button>
+      <button class="top-btn" id="btn-specs" title="快捷键与引擎参数">?</button>
+    </div>
+  </header>
+
+  <div class="gesture-hint" id="gesture-hint">
+    DRAG 3D ORBIT · SCROLL ZOOM · MOVE CURSOR GRAVITY · SPACE SHOCKWAVE
+  </div>
+
+  <!-- Shown when Master Power Breaker is switched OFF -->
+  <div class="standby-banner" aria-live="polite">
+    <div class="standby-code">SYSTEM STANDBY // CRT DISCHARGED</div>
+    <div class="standby-sub">拨动左下角「总电源金属闸刀开关」重新点火启动 · PRESS [P]</div>
+  </div>
+
+  <!-- Floating Restore Pill in Cinema Mode -->
+  <button class="hud-restore-btn" id="btn-hud-restore" title="展开控制台 [H]">
+    <span class="pilot-dot" style="width:6px;height:6px;"></span>
+    <span>CONSOLE · 展开控制台 [H]</span>
+  </button>
+
+  <!-- Shortcuts & Engine Info Popover -->
+  <aside class="specs-popover" id="specs-popover" aria-hidden="true">
+    <h3 class="specs-title">OPERATOR SHORTCUTS · 操作指南</h3>
+    <div class="shortcut-list">
+      <div class="shortcut-row"><span>切换观测核心</span><kbd>1 - 4</kbd></div>
+      <div class="shortcut-row"><span>引力脉冲波</span><kbd>SPACE</kbd></div>
+      <div class="shortcut-row"><span>总电源闸刀</span><kbd>P</kbd></div>
+      <div class="shortcut-row"><span>时间冻结</span><kbd>F</kbd></div>
+      <div class="shortcut-row"><span>光谱透视模式</span><kbd>S</kbd></div>
+      <div class="shortcut-row"><span>声景合成器</span><kbd>M</kbd></div>
+      <div class="shortcut-row"><span>影院极简模式</span><kbd>H</kbd></div>
+      <div class="shortcut-row"><span>重置镜头视角</span><kbd>R</kbd></div>
+    </div>
+    <div class="gpu-spec-box">
+      <div><strong>PIPELINE:</strong> Pure WebGL2 Multi-Pass Raymarcher + Dual-Scale HDR Bloom + ACES Filmic</div>
+      <div><strong>AUDIO:</strong> 100% Procedural Web Audio Physical Modeling + Harmonic Drone</div>
+      <div><strong>GPU:</strong> <span id="spec-gpu">Detecting...</span></div>
+      <div><strong>HINT:</strong> 双击旋钮重置数值 / 滚轮可直接微调旋钮</div>
+    </div>
+  </aside>
+
+  <!-- Floating Tactile Hardware Switchboard Console -->
+  <section class="console-dock" aria-label="Aetherium Hardware Control Console">
+    <div class="console-chassis">
+      <span class="chassis-screw s1" aria-hidden="true"></span>
+      <span class="chassis-screw s2" aria-hidden="true"></span>
+      <span class="chassis-screw s3" aria-hidden="true"></span>
+      <span class="chassis-screw s4" aria-hidden="true"></span>
+
+      <!-- MODULE 1: Sculpted Metallic Master Power Breaker -->
+      <div class="module module-power">
+        <div class="module-header">
+          <span class="module-label">POWER</span>
+          <span class="module-cn">总闸</span>
+        </div>
+        <div class="power-stage">
+          <div class="breaker-led-row">
+            <span class="breaker-led"></span>
+            <span id="breaker-status" class="breaker-status">ONLINE</span>
+          </div>
+          <button
+            id="switch-power"
+            class="breaker-switch"
+            aria-pressed="true"
+            aria-label="Master Power Breaker Switch"
+            title="主电源金属闸刀开关 [P]"
+          >
+            <span class="breaker-guard left" aria-hidden="true"></span>
+            <span class="breaker-guard right" aria-hidden="true"></span>
+            <span class="breaker-bushing" aria-hidden="true"></span>
+            <span class="breaker-bat" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- MODULE 2: 4-Key Interlocked Mechanical Specimen Bank -->
+      <div class="module module-specimen">
+        <div class="module-header">
+          <span class="module-label">SPECIMEN BANK</span>
+          <span class="module-cn">实时 GPU 场景核心</span>
+        </div>
+        <div class="specimen-grid" role="radiogroup" aria-label="Raymarched Worlds">
+          <button class="specimen-key is-active" data-world="0" role="radio" aria-checked="true" title="相对论测地线黑洞 [1]">
+            <span class="key-led-bar"></span>
+            <div>
+              <div class="key-idx">01</div>
+              <div class="key-name">SINGULAR</div>
+              <div class="key-cn">黑洞奇点</div>
+            </div>
+          </button>
+          <button class="specimen-key" data-world="1" role="radio" aria-checked="false" title="色散折射超维晶体 [2]">
+            <span class="key-led-bar"></span>
+            <div>
+              <div class="key-idx">02</div>
+              <div class="key-name">PRISMA</div>
+              <div class="key-cn">色散晶体</div>
+            </div>
+          </button>
+          <button class="specimen-key" data-world="2" role="radio" aria-checked="false" title="交互式磁流体奇点 [3]">
+            <span class="key-led-bar"></span>
+            <div>
+              <div class="key-idx">03</div>
+              <div class="key-name">FERRO</div>
+              <div class="key-cn">磁流体</div>
+            </div>
+          </button>
+          <button class="specimen-key" data-world="3" role="radio" aria-checked="false" title="体积量子极光星云 [4]">
+            <span class="key-led-bar"></span>
+            <div>
+              <div class="key-idx">04</div>
+              <div class="key-name">AETHER</div>
+              <div class="key-cn">量子星云</div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- MODULE 3: 6 Tactile Physical Toggle Switches + Illuminated PULSE Button -->
+      <div class="module module-switches">
+        <div class="module-header">
+          <span class="module-label">SYSTEM SWITCHES</span>
+          <span class="module-cn">光学 · 物理 · 声景开关阵列</span>
+        </div>
+        <div class="switches-row">
+          <div class="toggle-bank">
+            <div class="toggle-unit is-on" data-color="amber" id="unit-bloom">
+              <span class="toggle-led"></span>
+              <button class="toggle-switch" id="sw-bloom" aria-pressed="true" title="多通道 HDR 辉光后处理开关">
+                <span class="toggle-thumb"></span>
+              </button>
+              <span class="toggle-label-en">BLOOM</span>
+              <span class="toggle-label-cn">辉光</span>
+            </div>
+
+            <div class="toggle-unit is-on" data-color="cyan" id="unit-field">
+              <span class="toggle-led"></span>
+              <button class="toggle-switch" id="sw-field" aria-pressed="true" title="鼠标 3D 引力/磁场交互开关">
+                <span class="toggle-thumb"></span>
+              </button>
+              <span class="toggle-label-en">FIELD</span>
+              <span class="toggle-label-cn">引力场</span>
+            </div>
+
+            <div class="toggle-unit" data-color="crimson" id="unit-spectral">
+              <span class="toggle-led"></span>
+              <button class="toggle-switch" id="sw-spectral" aria-pressed="false" title="科学光谱热成像与 SDF 等高线模式 [S]">
+                <span class="toggle-thumb"></span>
+              </button>
+              <span class="toggle-label-en">SPECTR</span>
+              <span class="toggle-label-cn">光谱</span>
+            </div>
+
+            <div class="toggle-unit" data-color="violet" id="unit-freeze">
+              <span class="toggle-led"></span>
+              <button class="toggle-switch" id="sw-freeze" aria-pressed="false" title="子弹时间冻结 (仍可自由旋转 3D 视角) [F]">
+                <span class="toggle-thumb"></span>
+              </button>
+              <span class="toggle-label-en">FREEZE</span>
+              <span class="toggle-label-cn">冻结</span>
+            </div>
+
+            <div class="toggle-unit is-on" data-color="cyan" id="unit-orbit">
+              <span class="toggle-led"></span>
+              <button class="toggle-switch" id="sw-orbit" aria-pressed="true" title="自动轨道巡航相机">
+                <span class="toggle-thumb"></span>
+              </button>
+              <span class="toggle-label-en">ORBIT</span>
+              <span class="toggle-label-cn">巡航</span>
+            </div>
+
+            <div class="toggle-unit" data-color="emerald" id="unit-audio">
+              <span class="toggle-led"></span>
+              <button class="toggle-switch" id="sw-audio" aria-pressed="false" title="Web Audio 宇宙和声合成器 [M]">
+                <span class="toggle-thumb"></span>
+              </button>
+              <span class="toggle-label-en">AUDIO</span>
+              <span class="toggle-label-cn">声景</span>
+            </div>
+          </div>
+
+          <div class="pulse-wrap">
+            <div class="pulse-bezel">
+              <button class="pulse-btn" id="btn-pulse" title="发射 3D 引力冲击波 [SPACE]">
+                PULSE
+              </button>
+            </div>
+            <span class="pulse-cn">脉冲 [Space]</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODULE 4: Precision Rotary Potentiometers & Live Phosphor Oscilloscope -->
+      <div class="module module-analog">
+        <div class="module-header">
+          <span class="module-label">ANALOG &amp; SCOPE</span>
+          <span class="module-cn">精密旋钮 · 实时示波器</span>
+        </div>
+        <div class="analog-row">
+          <div class="knobs-group">
+            <div class="knob" id="knob-time" style="--knob-color:#ff9442" role="slider" aria-label="Time Warp">
+              <div class="knob-body" title="拖动或滚轮调节时间流速 (支持倒流)，双击重置">
+                <svg class="knob-svg" viewBox="0 0 52 52">
+                  <path class="knob-arc-bg" d="M 10.44 41.56 A 22 22 0 1 1 41.56 41.56" />
+                  <path class="knob-arc-active" d="M 10.44 41.56 A 22 22 0 1 1 41.56 41.56" />
+                </svg>
+                <div class="knob-cap"></div>
+              </div>
+              <span class="knob-title">TIME</span>
+              <span class="knob-value">1.00×</span>
+            </div>
+
+            <div class="knob" id="knob-energy" style="--knob-color:#38e4ff" role="slider" aria-label="Field Energy">
+              <div class="knob-body" title="拖动或滚轮调节场强/形变能量，双击重置">
+                <svg class="knob-svg" viewBox="0 0 52 52">
+                  <path class="knob-arc-bg" d="M 10.44 41.56 A 22 22 0 1 1 41.56 41.56" />
+                  <path class="knob-arc-active" d="M 10.44 41.56 A 22 22 0 1 1 41.56 41.56" />
+                </svg>
+                <div class="knob-cap"></div>
+              </div>
+              <span class="knob-title">ENERGY</span>
+              <span class="knob-value">55%</span>
+            </div>
+
+            <div class="knob" id="knob-optics" style="--knob-color:#b88cff" role="slider" aria-label="Optical Dispersion">
+              <div class="knob-body" title="拖动或滚轮调节镜头色散与光学强度，双击重置">
+                <svg class="knob-svg" viewBox="0 0 52 52">
+                  <path class="knob-arc-bg" d="M 10.44 41.56 A 22 22 0 1 1 41.56 41.56" />
+                  <path class="knob-arc-active" d="M 10.44 41.56 A 22 22 0 1 1 41.56 41.56" />
+                </svg>
+                <div class="knob-cap"></div>
+              </div>
+              <span class="knob-title">OPTICS</span>
+              <span class="knob-value">38%</span>
+            </div>
+          </div>
+
+          <div class="scope-bezel" title="实时信号示波器 (开启声景后实时显示音频波形)">
+            <canvas id="scope-canvas"></canvas>
+            <span class="scope-tag" id="scope-tag">OSC · LIVE</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
